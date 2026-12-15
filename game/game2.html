@@ -1,0 +1,494 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catch the Falling Ball</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(#87ceeb, #e8f7ff);
+            overflow: hidden;
+        }
+
+        #game {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Top information */
+        #topBar {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(900px, 90%);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 12px 20px;
+            border-radius: 15px;
+            z-index: 10;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        /* Start screen */
+        #startScreen,
+        #gameOverScreen {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.55);
+            color: white;
+            z-index: 20;
+            text-align: center;
+        }
+
+        #gameOverScreen {
+            display: none;
+        }
+
+        h1 {
+            font-size: clamp(35px, 7vw, 70px);
+            margin-bottom: 15px;
+        }
+
+        p {
+            font-size: 20px;
+            margin-bottom: 25px;
+        }
+
+        button {
+            border: none;
+            padding: 14px 35px;
+            border-radius: 30px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            background: #27ae60;
+            color: white;
+        }
+
+        button:hover {
+            background: #219150;
+        }
+
+        /* Basket/player */
+        #basket {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            width: 100px;
+            height: 55px;
+            transform: translateX(-50%);
+            background: #8b4513;
+            border-radius: 10px 10px 35px 35px;
+            border: 5px solid #63300d;
+        }
+
+        #basket::before {
+            content: "";
+            position: absolute;
+            width: 70px;
+            height: 30px;
+            border: 6px solid #63300d;
+            border-bottom: none;
+            border-radius: 50px 50px 0 0;
+            left: 10px;
+            top: -25px;
+        }
+
+        /* Falling objects */
+        .fruit {
+            position: absolute;
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            background: #e74c3c;
+            box-shadow: inset -6px -6px 0 rgba(0,0,0,0.15);
+        }
+
+        .fruit::after {
+            content: "🍃";
+            position: absolute;
+            top: -18px;
+            right: -8px;
+            font-size: 18px;
+        }
+
+        /* Ground */
+        #ground {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 25px;
+            background: #27ae60;
+        }
+
+        /* Mobile controls */
+        #controls {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            z-index: 15;
+        }
+
+        .controlBtn {
+            width: 65px;
+            height: 55px;
+            border-radius: 15px;
+            background: rgba(0, 0, 0, 0.55);
+            color: white;
+            font-size: 28px;
+            padding: 0;
+        }
+
+        @media (min-width: 700px) {
+            #controls {
+                display: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div id="game">
+
+    <div id="topBar">
+        <div>🍎 Score: <span id="score">0</span></div>
+        <div>❤️ Lives: <span id="lives">3</span></div>
+        <div>🏆 Best: <span id="best">0</span></div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="startScreen">
+        <h1>🍎 Catch the Fruit</h1>
+        <p>Move the basket and catch as many fruits as possible!</p>
+        <p>⌨️ Use ← → arrow keys</p>
+        <button onclick="startGame()">START GAME</button>
+    </div>
+
+    <!-- Game Over -->
+    <div id="gameOverScreen">
+        <h1>Game Over 😢</h1>
+        <p>Your Score: <span id="finalScore">0</span></p>
+        <button onclick="startGame()">PLAY AGAIN</button>
+    </div>
+
+    <!-- Player -->
+    <div id="basket"></div>
+
+    <!-- Mobile controls -->
+    <div id="controls">
+        <button class="controlBtn" id="leftBtn">⬅️</button>
+        <button class="controlBtn" id="rightBtn">➡️</button>
+    </div>
+
+    <div id="ground"></div>
+</div>
+
+<script>
+
+    const game = document.getElementById("game");
+    const basket = document.getElementById("basket");
+
+    const scoreText = document.getElementById("score");
+    const livesText = document.getElementById("lives");
+    const bestText = document.getElementById("best");
+
+    const startScreen = document.getElementById("startScreen");
+    const gameOverScreen = document.getElementById("gameOverScreen");
+    const finalScore = document.getElementById("finalScore");
+
+    let score = 0;
+    let lives = 3;
+    let basketX = window.innerWidth / 2;
+    let gameRunning = false;
+
+    let fruits = [];
+    let fruitTimer;
+
+    let bestScore = localStorage.getItem("bestScore") || 0;
+    bestText.textContent = bestScore;
+
+
+    // ----------------------------
+    // START GAME
+    // ----------------------------
+
+    function startGame() {
+
+        score = 0;
+        lives = 3;
+
+        scoreText.textContent = score;
+        livesText.textContent = lives;
+
+        basketX = window.innerWidth / 2;
+
+        basket.style.left = basketX + "px";
+
+        startScreen.style.display = "none";
+        gameOverScreen.style.display = "none";
+
+        // Remove old fruits
+        fruits.forEach(fruit => fruit.element.remove());
+        fruits = [];
+
+        gameRunning = true;
+
+        clearInterval(fruitTimer);
+
+        fruitTimer = setInterval(createFruit, 800);
+
+        gameLoop();
+    }
+
+
+    // ----------------------------
+    // CREATE FRUIT
+    // ----------------------------
+
+    function createFruit() {
+
+        if (!gameRunning) return;
+
+        const fruit = document.createElement("div");
+
+        fruit.classList.add("fruit");
+
+        const x = Math.random() * (window.innerWidth - 40);
+
+        fruit.style.left = x + "px";
+        fruit.style.top = "-40px";
+
+        game.appendChild(fruit);
+
+        fruits.push({
+            element: fruit,
+            x: x,
+            y: -40,
+            speed: 3 + Math.random() * 3
+        });
+    }
+
+
+    // ----------------------------
+    // GAME LOOP
+    // ----------------------------
+
+    function gameLoop() {
+
+        if (!gameRunning) return;
+
+        for (let i = fruits.length - 1; i >= 0; i--) {
+
+            const fruit = fruits[i];
+
+            fruit.y += fruit.speed;
+
+            fruit.element.style.top = fruit.y + "px";
+
+            // Collision detection
+
+            const basketRect = basket.getBoundingClientRect();
+            const fruitRect = fruit.element.getBoundingClientRect();
+
+            const collision =
+                fruitRect.bottom >= basketRect.top &&
+                fruitRect.left < basketRect.right &&
+                fruitRect.right > basketRect.left &&
+                fruitRect.bottom < basketRect.bottom + 30;
+
+
+            if (collision) {
+
+                score++;
+
+                scoreText.textContent = score;
+
+                fruit.element.remove();
+                fruits.splice(i, 1);
+
+                continue;
+            }
+
+
+            // Fruit missed
+
+            if (fruit.y > window.innerHeight) {
+
+                lives--;
+
+                livesText.textContent = lives;
+
+                fruit.element.remove();
+                fruits.splice(i, 1);
+
+                if (lives <= 0) {
+                    endGame();
+                    return;
+                }
+            }
+        }
+
+        requestAnimationFrame(gameLoop);
+    }
+
+
+    // ----------------------------
+    // END GAME
+    // ----------------------------
+
+    function endGame() {
+
+        gameRunning = false;
+
+        clearInterval(fruitTimer);
+
+        finalScore.textContent = score;
+
+        if (score > bestScore) {
+
+            bestScore = score;
+
+            localStorage.setItem("bestScore", bestScore);
+
+            bestText.textContent = bestScore;
+        }
+
+        gameOverScreen.style.display = "flex";
+    }
+
+
+    // ----------------------------
+    // KEYBOARD CONTROLS
+    // ----------------------------
+
+    document.addEventListener("keydown", function(event) {
+
+        if (!gameRunning) return;
+
+        const speed = 35;
+
+        if (event.key === "ArrowLeft") {
+
+            basketX -= speed;
+
+        }
+
+        if (event.key === "ArrowRight") {
+
+            basketX += speed;
+
+        }
+
+        keepBasketInside();
+
+        basket.style.left = basketX + "px";
+    });
+
+
+    // ----------------------------
+    // KEEP BASKET INSIDE SCREEN
+    // ----------------------------
+
+    function keepBasketInside() {
+
+        const basketWidth = 100;
+
+        if (basketX < basketWidth / 2) {
+            basketX = basketWidth / 2;
+        }
+
+        if (basketX > window.innerWidth - basketWidth / 2) {
+            basketX = window.innerWidth - basketWidth / 2;
+        }
+    }
+
+
+    // ----------------------------
+    // MOBILE BUTTONS
+    // ----------------------------
+
+    document.getElementById("leftBtn").addEventListener("touchstart", function(e) {
+
+        e.preventDefault();
+
+        basketX -= 50;
+
+        keepBasketInside();
+
+        basket.style.left = basketX + "px";
+    });
+
+
+    document.getElementById("rightBtn").addEventListener("touchstart", function(e) {
+
+        e.preventDefault();
+
+        basketX += 50;
+
+        keepBasketInside();
+
+        basket.style.left = basketX + "px";
+    });
+
+
+    // Mouse support
+
+    document.getElementById("leftBtn").addEventListener("click", function() {
+
+        basketX -= 50;
+
+        keepBasketInside();
+
+        basket.style.left = basketX + "px";
+    });
+
+
+    document.getElementById("rightBtn").addEventListener("click", function() {
+
+        basketX += 50;
+
+        keepBasketInside();
+
+        basket.style.left = basketX + "px";
+    });
+
+
+    // ----------------------------
+    // WINDOW RESIZE
+    // ----------------------------
+
+    window.addEventListener("resize", function() {
+
+        keepBasketInside();
+
+        basket.style.left = basketX + "px";
+    });
+
+</script>
+
+</body>
+</html>
+```
